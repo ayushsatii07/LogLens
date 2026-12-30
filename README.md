@@ -35,7 +35,7 @@ loglens/
 ## Status
 
 - [x] Task 1: repo skeleton and `GET /health`
-- [ ] Task 2: events table and `POST /events`
+- [x] Task 2: events table and `POST /events`
 - [ ] Task 3: the agent and sample logs
 - [ ] Task 4: brute-force rule and tests
 - [ ] Task 5: alerts list and live page
@@ -50,8 +50,36 @@ pip install -e ".[dev]"
 uvicorn app.main:app --reload
 ```
 
+Copy `backend/.env.example` to `backend/.env` and set `LOGLENS_API_KEY` to a
+long random string. Export it before you start the server:
+
+```
+export LOGLENS_API_KEY=your-key
+uvicorn app.main:app --reload
+```
+
 Then open http://localhost:8000/health. You should see `{"ok":true}`.
 API docs are at http://localhost:8000/docs.
+
+The database file is `backend/loglens.db` by default. Set `LOGLENS_DB` to use
+another path.
+
+## API (Task 2)
+
+`POST /events` saves one event or a list. It needs the `X-API-Key` header.
+Without it you get `401`.
+
+```
+curl -X POST http://localhost:8000/events \
+  -H "X-API-Key: $LOGLLENS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"ts":"2026-12-29T10:15:02Z","source":"web-1","ip":"203.0.113.7","method":"POST","path":"/login","status":401,"message":"Failed login for admin","raw":"…"}'
+```
+
+The reply is `{"saved":1}`.
+
+`GET /events?limit=50` returns the newest events first:
+`{"count":1,"events":[...]}`. `limit` must be 1 to 500.
 
 ## Run the tests
 

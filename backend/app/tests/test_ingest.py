@@ -1,4 +1,96 @@
-"""Tests for POST /events and GET /events.
+import pytest
+from fastapi.testclient import TestClient
 
-TODO Task 2: a request without the API key gets 401; one with the key saves rows.
-"""
+from app.main import app
+
+KEY = "test-key-123"
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOGLENS_API_KEY", KEY)
+    monkeypatch.setenv("LOGLENS_DB", str(tmp_path / "test.db"))
+    with TestClient(app) as c:
+        yield c
+
+
+def event(ts="2026-12-29T10:15:02Z", **extra):
+    data = {
+        "ts": ts,
+        "source": "web-1",
+        "ip": "203.0.113.7",
+        "method": "POST",
+        "path": "/login",
+        "status": 401,
+        "message": "Failed login for admin",
+        "raw": "2026-12-29 10:15:02 POST /login 401 Failed login for admin",
+    }
+    data.update(extra)
+    return data
+
+
+def test_post_without_key_is_401(client):
+    r = client.post("/events", json=event())
+    assert r.status_code == 401
+
+
+def test_post_with_wrong_key_is_401(client):
+    r = client.post("/events", json=event(), headers={"X-API-Key": "nope"})
+    assert r.status_code == 401
+    r = client.get("/events")
+    assert r.json() == {"count": 0, "events": []}
+
+
+def test_post_one_event_and_read_it_back(client):
+    r = client.post("/events", json=event(), headers={"X-API-Key": KEY})
+    assert r.status_code == 200
+    assert r.json() == {"saved": 1}
+
+    r = client.get("/events")
+    body = r.json()
+    assert body["count"] == 1
+    row = body["events"][0]
+    assert row["ip"] == "203.0.113.7"
+    assert row["status"] == 401
+    assert row["path"] == "/login"
+    assert row["ts"] == "2026-12-29T10:15:02Z"
+    assert row["received_at"]
+
+
+def test_post_list_and_newest_first_with_limit(client):
+    batch = [
+        event(ts="2026-12-29T10:15:00Z", message="first"),
+        event(ts="2026-12-29T10:15:05Z", message="second"),
+        event(ts="2026-12-29T10:15:09Z", message="third"),
+    ]
+    r = client.post("/events", json=batch, headers={"X-API-Key": KEY})
+    assert r.json() == {"saved": 3}
+
+    r = client.get("/events?limit=2")
+    body = r.json()
+    assert body["count"] == 2
+    assert [e["message"] for e in body["events"]] == ["third", "second"]
+
+
+def test_ts_is_stored_in_utc(client):
+    r = client.post(
+        "/events",
+        json=event(ts="2026-12-29T15:45:02+05:30"),
+        headers={"X-API-Key": KEY},
+    )
+    assert r.status_code == 200
+    row = client.get("/events").json()["events"][0]
+    assert row["ts"] == "2026-12-29T10:15:02Z"
+
+
+def test_bad_event_is_422(client):
+    bad = event(status=999)
+    r = client.post("/events", json=bad, headers={"X-API-Key": KEY})
+    assert r.status_code == 422
+    r = client.post("/events", json={"ip": "1.2.3.4"}, headers={"X-API-Key": KEY})
+    assert r.status_code == 422
+
+
+def test_limit_out_of_range_is_422(client):
+    assert client.get("/events?limit=0").status_code == 422
+    assert client.get("/events?limit=1000").status_code == 422

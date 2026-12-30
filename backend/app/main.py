@@ -1,11 +1,22 @@
-"""LogLens API entry point.
+"""LogLens API entry point."""
 
-Task 1: only the health route. More routes come in later tasks.
-"""
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-app = FastAPI(title="LogLens", version="0.1.0")
+from . import ingest
+from .db import init_db
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="LogLens", version="0.1.0", lifespan=lifespan)
+
+app.include_router(ingest.router)
 
 
 @app.get("/health")
