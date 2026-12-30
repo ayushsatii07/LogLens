@@ -1,0 +1,5 @@
+# Copy this file to config.toml and fill in real values.
+
+api_url = "http://localhost:8000"
+api_key = "change-me"
+poll_seconds = 5
