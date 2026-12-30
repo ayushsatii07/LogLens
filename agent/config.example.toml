@@ -1,5 +1,10 @@
 # Copy this file to config.toml and fill in real values.
+# The env var LOGLENS_API_KEY overrides api_key.
 
 api_url = "http://localhost:8000"
 api_key = "change-me"
 poll_seconds = 5
+
+# Log files to read. Paths are relative to this config file's folder.
+log_dir = "../sample-logs"
+files = ["auth.log", "web.log"]

@@ -26,17 +26,17 @@ a bad pattern. A web page shows recent lines and open alerts.
 
 ```
 loglens/
-├── agent/            reads a log file, sends new lines (Task 3)
+├── agent/            reads a log file, sends new lines
 ├── backend/          FastAPI app, SQLite, detectors, tests
 ├── frontend/         React + Vite page (Task 5)
-└── sample-logs/      fake logs with an attack inside (Task 3)
+└── sample-logs/      fake logs with an attack inside
 ```
 
 ## Status
 
 - [x] Task 1: repo skeleton and `GET /health`
 - [x] Task 2: events table and `POST /events`
-- [ ] Task 3: the agent and sample logs
+- [x] Task 3: the agent and sample logs
 - [ ] Task 4: brute-force rule and tests
 - [ ] Task 5: alerts list and live page
 
@@ -71,7 +71,7 @@ Without it you get `401`.
 
 ```
 curl -X POST http://localhost:8000/events \
-  -H "X-API-Key: $LOGLLENS_API_KEY" \
+  -H "X-API-Key: $LOGLENS_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"ts":"2026-12-29T10:15:02Z","source":"web-1","ip":"203.0.113.7","method":"POST","path":"/login","status":401,"message":"Failed login for admin","raw":"…"}'
 ```
@@ -81,9 +81,49 @@ The reply is `{"saved":1}`.
 `GET /events?limit=50` returns the newest events first:
 `{"count":1,"events":[...]}`. `limit` must be 1 to 500.
 
+## Run the agent (Task 3)
+
+The agent reads `sample-logs/auth.log` (app auth log) and `sample-logs/web.log`
+(nginx access log). Every 5 s it sends new lines to `POST /events`.
+
+```
+export LOGLENS_API_KEY=your-key
+python3 agent/agent.py
+```
+
+The agent uses `agent/config.toml` if it exists. If not, it uses
+`agent/config.example.toml`: `api_url = "http://localhost:8000"`,
+`poll_seconds = 5`, and the two sample logs. Copy the example to
+`config.toml` to change these values. `LOGLENS_API_KEY` overrides `api_key`.
+
+File positions are saved in `agent/state.json`. Stop and start the agent:
+it continues from the saved position and does not send old lines again.
+If the API is down or the key is wrong, the agent keeps the old position and
+tries the same lines on the next poll.
+
+To try it, start the backend, start the agent, and then run
+`curl localhost:8000/events?limit=5`. The newest lines appear first.
+
+Sample log lines:
+
+```
+# auth.log
+2026-12-29T10:15:02Z auth-1 203.0.113.7 POST /login 401 Failed login for admin
+2026-12-29T10:17:30Z auth-1 198.51.100.20 Session opened for ayush
+
+# web.log
+203.0.113.5 - - [29/Dec/2026:10:16:00 +0000] "GET /pricing HTTP/1.1" 200 512 "-" "curl/8.5.0"
+```
+
+`auth.log` has 7 failed logins from `203.0.113.7` in 40 s (the brute-force
+burst). `web.log` has 12 `500` errors in 45 s and 22 `404`s from one IP in
+42 s. These are for the detectors in Task 4 and Task 6.
+
 ## Run the tests
 
 ```
 cd backend
 pytest -q
 ```
+
+The tests also cover the agent (`app/tests/test_agent.py`) and the sample logs.
