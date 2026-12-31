@@ -14,7 +14,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="LogLens", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="LogLens", version="0.1.1", lifespan=lifespan)
 app.middleware("http")(cors.cors_middleware)
 
 app.include_router(auth.router)
