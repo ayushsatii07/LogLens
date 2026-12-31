@@ -1,6 +1,6 @@
 """Alert routes: list open alerts (Task 5), mark one as read (Task 7)."""
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from .db import get_conn
 
@@ -27,3 +27,25 @@ def list_alerts(
     ).fetchall()
     alerts = [dict(r) for r in rows]
     return {"count": len(alerts), "alerts": alerts}
+
+
+@router.post("/alerts/{alert_id}/ack")
+def ack_alert(alert_id: int, conn=Depends(get_conn)):
+    """Mark one alert as read (status 'ack') and return it.
+
+    It is safe to call this more than once. A missing alert gets 404.
+    """
+    row = conn.execute(
+        f"SELECT {ALERT_COLUMNS} FROM alerts WHERE id = ?",
+        (alert_id,),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    if row["status"] != "ack":
+        with conn:
+            conn.execute("UPDATE alerts SET status = 'ack' WHERE id = ?", (alert_id,))
+        row = conn.execute(
+            f"SELECT {ALERT_COLUMNS} FROM alerts WHERE id = ?",
+            (alert_id,),
+        ).fetchone()
+    return dict(row)

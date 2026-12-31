@@ -41,3 +41,14 @@ export async function fetchAlerts(limit = 50): Promise<AlertRow[]> {
   const body = await getJson<{ count: number; alerts: AlertRow[] }>(`/alerts?limit=${limit}`);
   return body.alerts;
 }
+
+export async function ackAlert(id: number): Promise<AlertRow> {
+  const res = await fetch(`/alerts/${id}/ack`, {
+    method: "POST",
+    headers: { Accept: "application/json" },
+  });
+  if (!res.ok) {
+    throw new Error(`/alerts/${id}/ack answered with status ${res.status}`);
+  }
+  return (await res.json()) as AlertRow;
+}

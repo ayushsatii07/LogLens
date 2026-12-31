@@ -84,6 +84,71 @@ def test_alerts_newest_first_with_activity(client):
     assert [a["ip"] for a in body["alerts"]] == ["198.51.100.9", "203.0.113.7"]
 
 
+def test_ack_marks_alert_and_hides_it_from_the_list(client):
+    post_burst(client, count=7)
+    alert = client.get("/alerts").json()["alerts"][0]
+    assert alert["status"] == "open"
+
+    r = client.post(f"/alerts/{alert['id']}/ack")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["id"] == alert["id"]
+    assert body["status"] == "ack"
+    assert body["count"] == 7
+    assert body["summary"] == alert["summary"]
+
+    assert client.get("/alerts").json() == {"count": 0, "alerts": []}
+
+    conn = connect()
+    row = conn.execute("SELECT status FROM alerts WHERE id = ?", (alert["id"],)).fetchone()
+    conn.close()
+    assert row["status"] == "ack"
+
+    # The events are not touched.
+    assert client.get("/events").json()["count"] == 7
+
+
+def test_ack_twice_is_ok(client):
+    post_burst(client, count=5)
+    alert_id = client.get("/alerts").json()["alerts"][0]["id"]
+    assert client.post(f"/alerts/{alert_id}/ack").status_code == 200
+    r = client.post(f"/alerts/{alert_id}/ack")
+    assert r.status_code == 200
+    assert r.json()["status"] == "ack"
+    assert client.get("/alerts").json()["count"] == 0
+
+
+def test_ack_missing_alert_is_404(client):
+    r = client.post("/alerts/999/ack")
+    assert r.status_code == 404
+    assert r.json() == {"detail": "Alert not found"}
+
+
+def test_ack_keeps_other_alerts_open(client):
+    post_burst(client, ip="198.51.100.9", start=0)
+    post_burst(client, ip="203.0.113.7", start=300)
+    alerts = client.get("/alerts").json()["alerts"]
+    assert len(alerts) == 2
+
+    client.post(f"/alerts/{alerts[0]['id']}/ack")
+    left = client.get("/alerts").json()
+    assert left["count"] == 1
+    assert left["alerts"][0]["ip"] == "198.51.100.9"
+
+
+def test_new_burst_after_ack_opens_a_new_alert(client):
+    post_burst(client, count=7)
+    first_id = client.get("/alerts").json()["alerts"][0]["id"]
+    client.post(f"/alerts/{first_id}/ack")
+
+    post_burst(client, start=300, count=5)
+    body = client.get("/alerts").json()
+    assert body["count"] == 1
+    assert body["alerts"][0]["id"] != first_id
+    assert body["alerts"][0]["count"] == 5
+    assert body["alerts"][0]["status"] == "open"
+
+
 def test_alerts_limit_and_validation(client):
     post_burst(client, ip="198.51.100.9", start=0)
     post_burst(client, ip="203.0.113.7", start=300)

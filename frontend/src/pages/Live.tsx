@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { fetchAlerts, fetchEvents, type AlertRow, type EventRow } from "../lib/api";
+import { useCallback, useEffect, useState } from "react";
+import { ackAlert, fetchAlerts, fetchEvents, type AlertRow, type EventRow } from "../lib/api";
 
 const POLL_MS = 3000;
 
@@ -32,31 +32,37 @@ export default function Live() {
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [ackingId, setAckingId] = useState<number | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const [nextEvents, nextAlerts] = await Promise.all([fetchEvents(50), fetchAlerts(50)]);
+      setEvents(nextEvents);
+      setAlerts(nextAlerts);
+      setError(null);
+      setUpdatedAt(new Date().toISOString().slice(11, 19));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not reach the API");
+    }
+  }, []);
 
   useEffect(() => {
-    let stopped = false;
-
-    async function refresh() {
-      try {
-        const [nextEvents, nextAlerts] = await Promise.all([fetchEvents(50), fetchAlerts(50)]);
-        if (stopped) return;
-        setEvents(nextEvents);
-        setAlerts(nextAlerts);
-        setError(null);
-        setUpdatedAt(new Date().toISOString().slice(11, 19));
-      } catch (err) {
-        if (stopped) return;
-        setError(err instanceof Error ? err.message : "Could not reach the API");
-      }
-    }
-
     refresh();
     const timer = window.setInterval(refresh, POLL_MS);
-    return () => {
-      stopped = true;
-      window.clearInterval(timer);
-    };
-  }, []);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
+
+  async function onAck(id: number) {
+    setAckingId(id);
+    try {
+      await ackAlert(id);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not mark the alert as read");
+    } finally {
+      setAckingId(null);
+    }
+  }
 
   return (
     <div className="app">
@@ -96,12 +102,21 @@ export default function Live() {
                     <span className="alert-count">{a.count} lines</span>
                   </div>
                   <p className="alert-summary">{a.summary}</p>
-                  <div className="alert-meta">
-                    <span>{a.ip ?? "no IP"}</span>
-                    <span>
-                      {clock(a.first_seen)} → {clock(a.last_seen)} UTC
-                    </span>
-                    <span>open</span>
+                  <div className="alert-foot">
+                    <div className="alert-meta">
+                      <span>{a.ip ?? "no IP"}</span>
+                      <span>
+                        {clock(a.first_seen)} → {clock(a.last_seen)} UTC
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="ack-button"
+                      onClick={() => onAck(a.id)}
+                      disabled={ackingId === a.id}
+                    >
+                      {ackingId === a.id ? "Marking…" : "Mark as read"}
+                    </button>
                   </div>
                 </li>
               ))}

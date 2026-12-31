@@ -40,6 +40,7 @@ loglens/
 - [x] Task 4: brute-force rule and tests
 - [x] Task 5: alerts list and live page
 - [x] Task 6: `server_errors` and `scanner` rules
+- [x] Task 7: `POST /alerts/{id}/ack` and the "Mark as read" button
 
 ## Run the backend
 
@@ -96,6 +97,10 @@ alert is made.
 `GET /alerts?limit=50` returns the open alerts, newest activity first:
 `{"count":1,"alerts":[...]}`. Alerts with status `ack` are not in the list.
 
+`POST /alerts/{id}/ack` marks one alert as read: its status changes from
+`open` to `ack`, and it leaves the open list. The reply is the alert. You can
+call it again without an error. A missing id gives `404`.
+
 ## Run the agent (Task 3)
 
 The agent reads `sample-logs/auth.log` (app auth log) and `sample-logs/web.log`
@@ -147,7 +152,9 @@ npm run dev
 
 Open http://localhost:5173. The page shows two lists: open alerts and recent
 events. It calls `GET /events` and `GET /alerts` every 3 s. In dev, Vite sends
-`/events` and `/alerts` to the backend on port 8000.
+`/events` and `/alerts` to the backend on port 8000. Each alert has a
+"Mark as read" button. It calls `POST /alerts/{id}/ack`, and the alert leaves
+the open list.
 
 ![Live page](docs/screenshots/live.png)
 
