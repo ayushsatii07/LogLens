@@ -1,15 +1,20 @@
+import importlib.util
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.db import connect
-from app.detectors import brute_force
+from app.detectors import brute_force, scanner, server_errors
 from app.main import app
 from app.models import EventIn
 
 KEY = "test-key-123"
 START = datetime(2026, 12, 29, 10, 15, 2, tzinfo=timezone.utc)
+ROOT = Path(__file__).resolve().parents[3]
+AGENT_PATH = ROOT / "agent" / "agent.py"
+SAMPLE_LOGS = ROOT / "sample-logs"
 
 
 def failed_login(seconds: int, ip: str = "203.0.113.7") -> EventIn:
@@ -156,3 +161,165 @@ def test_acked_alert_is_not_reused(client):
     post(client, [failed_login(s) for s in (300, 305, 310, 315, 320)])
     alerts = alerts_in_db()
     assert [(a["status"], a["count"]) for a in alerts] == [("ack", 7), ("open", 5)]
+
+
+def web_event(seconds: int, status: int, ip: str = "203.0.113.5", path: str = "/api/orders") -> EventIn:
+    """A web request, `seconds` after START."""
+    return EventIn(
+        ts=START + timedelta(seconds=seconds),
+        source="web-1",
+        ip=ip,
+        method="GET",
+        path=path,
+        status=status,
+        message=f"GET {path} returned {status}",
+        raw="line",
+    )
+
+
+def test_server_errors_fires_on_12_in_44_s():
+    events = [web_event(s * 4, 500, ip=f"198.51.100.{s}") for s in range(12)]
+    alerts = server_errors.detect(events)
+    assert alerts == [
+        {
+            "rule": "server_errors",
+            "severity": "medium",
+            "ip": None,
+            "first_seen": "2026-12-29T10:15:02Z",
+            "last_seen": "2026-12-29T10:15:46Z",
+            "count": 12,
+            "summary": "12 server errors in 44 s",
+        }
+    ]
+
+
+def test_server_errors_counts_all_5xx_statuses():
+    events = [web_event(s, status) for s, status in enumerate([500, 502, 503, 504] * 3)]
+    alerts = server_errors.detect(events)
+    assert len(alerts) == 1
+    assert alerts[0]["count"] == 12
+
+
+def test_server_errors_does_not_fire_on_9_in_44_s():
+    events = [web_event(s * 5, 500) for s in range(9)]
+    assert server_errors.detect(events) == []
+
+
+def test_server_errors_does_not_fire_on_10_over_10_minutes():
+    events = [web_event(s * 66, 500) for s in range(10)]
+    assert server_errors.detect(events) == []
+
+
+def test_server_errors_ignores_other_statuses():
+    events = [web_event(s * 4, 500) for s in range(9)]
+    events += [web_event(s * 4, status) for s in range(3) for status in (200, 404, 401)]
+    assert server_errors.detect(events) == []
+
+
+def test_scanner_fires_on_22_404s_in_42_s():
+    events = [web_event(s * 2, 404, ip="203.0.113.99", path=f"/wp-{s}") for s in range(22)]
+    alerts = scanner.detect(events)
+    assert alerts == [
+        {
+            "rule": "scanner",
+            "severity": "low",
+            "ip": "203.0.113.99",
+            "first_seen": "2026-12-29T10:15:02Z",
+            "last_seen": "2026-12-29T10:15:44Z",
+            "count": 22,
+            "summary": "22 404 responses from 203.0.113.99 in 42 s",
+        }
+    ]
+
+
+def test_scanner_does_not_fire_on_19_in_40_s():
+    events = [web_event(s * 2, 404, ip="203.0.113.99") for s in range(19)]
+    assert scanner.detect(events) == []
+
+
+def test_scanner_does_not_fire_on_20_over_10_minutes():
+    events = [web_event(s * 30, 404, ip="203.0.113.99") for s in range(20)]
+    assert scanner.detect(events) == []
+
+
+def test_scanner_ignores_other_statuses_and_splits_ips():
+    base = [web_event(s * 2, 404, ip="203.0.113.99") for s in range(10)]
+    other_ip = [web_event(s * 2, 404, ip="198.51.100.9") for s in range(10)]
+    assert scanner.detect(base + other_ip) == []
+
+    other_status = [web_event(s * 2, 401, ip="203.0.113.99") for s in range(10)]
+    assert scanner.detect(base + other_status) == []
+
+
+def test_scanner_fires_on_20_in_exactly_60_s():
+    times = [s * 3 for s in range(19)] + [60]
+    events = [web_event(s, 404, ip="203.0.113.99") for s in times]
+    alerts = scanner.detect(events)
+    assert len(alerts) == 1
+    assert alerts[0]["count"] == 20
+    assert alerts[0]["summary"] == "20 404 responses from 203.0.113.99 in 60 s"
+
+
+def test_post_server_errors_saves_and_merges_alert_without_ip(client):
+    post(client, [web_event(s * 4, 500) for s in range(12)])
+    alerts = alerts_in_db()
+    assert len(alerts) == 1
+    a = alerts[0]
+    assert a["rule"] == "server_errors"
+    assert a["severity"] == "medium"
+    assert a["ip"] is None
+    assert a["count"] == 12
+    assert a["summary"] == "12 server errors in 44 s"
+
+    post(client, [web_event(300 + s * 4, 500) for s in range(10)])
+    alerts = alerts_in_db()
+    assert len(alerts) == 1
+    assert alerts[0]["count"] == 22
+    assert alerts[0]["last_seen"] == "2026-12-29T10:20:38Z"
+    assert alerts[0]["summary"] == "22 server errors in 336 s"
+
+
+def test_post_scanner_burst_saves_alert(client):
+    post(client, [web_event(s * 2, 404, ip="203.0.113.99") for s in range(22)])
+    alerts = alerts_in_db()
+    assert len(alerts) == 1
+    a = alerts[0]
+    assert a["rule"] == "scanner"
+    assert a["severity"] == "low"
+    assert a["ip"] == "203.0.113.99"
+    assert a["count"] == 22
+    assert a["summary"] == "22 404 responses from 203.0.113.99 in 42 s"
+
+
+def test_sample_logs_create_three_alerts(client, tmp_path):
+    spec = importlib.util.spec_from_file_location("loglens_agent", AGENT_PATH)
+    agent = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(agent)
+    files = {name: SAMPLE_LOGS / name for name in ("auth.log", "web.log")}
+    result = agent.run_once(
+        client,
+        api_url="http://testserver",
+        api_key=KEY,
+        files=files,
+        state_path=tmp_path / "state.json",
+    )
+    assert result["sent"] == 200
+    got = {a["rule"]: a for a in alerts_in_db()}
+    assert sorted(got) == ["brute_force", "scanner", "server_errors"]
+    assert (got["brute_force"]["severity"], got["brute_force"]["ip"], got["brute_force"]["count"]) == (
+        "high",
+        "203.0.113.7",
+        7,
+    )
+    assert got["brute_force"]["summary"] == "7 failed logins from 203.0.113.7 in 40 s"
+    assert (got["server_errors"]["severity"], got["server_errors"]["ip"], got["server_errors"]["count"]) == (
+        "medium",
+        None,
+        12,
+    )
+    assert (got["scanner"]["severity"], got["scanner"]["ip"], got["scanner"]["count"]) == (
+        "low",
+        "203.0.113.99",
+        22,
+    )
+    assert got["scanner"]["summary"] == "22 404 responses from 203.0.113.99 in 42 s"

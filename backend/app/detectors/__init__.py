@@ -1,8 +1,8 @@
 """Detector rules. Each rule is a pure function: events in, alerts out."""
 
-from . import brute_force
+from . import brute_force, scanner, server_errors
 
-RULES = [brute_force]
+RULES = [brute_force, server_errors, scanner]
 
 
 def run_rules(events) -> list[dict]:

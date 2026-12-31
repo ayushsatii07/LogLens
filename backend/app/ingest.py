@@ -19,7 +19,7 @@ def save_alerts(conn, alerts: list[dict]) -> None:
             """
             SELECT id, count, first_seen
             FROM alerts
-            WHERE rule = ? AND ip = ? AND status = 'open'
+            WHERE rule = ? AND ip IS ? AND status = 'open'
             ORDER BY id DESC
             LIMIT 1
             """,

@@ -39,6 +39,7 @@ loglens/
 - [x] Task 3: the agent and sample logs
 - [x] Task 4: brute-force rule and tests
 - [x] Task 5: alerts list and live page
+- [x] Task 6: `server_errors` and `scanner` rules
 
 ## Run the backend
 
@@ -78,11 +79,16 @@ curl -X POST http://localhost:8000/events \
 
 The reply is `{"saved":1}`.
 
-After saving, `POST /events` runs the detectors on the new events. A
-`brute_force` alert opens when 5 or more `401` on `/login` come from one IP
-within 60 s. The alert is saved in the `alerts` table. If the same IP already
-has an open `brute_force` alert, the new lines add to its `count` and update
-`last_seen`; no second alert is made.
+After saving, `POST /events` runs the three detectors on the new events:
+
+- `brute_force` (high): 5 or more `401` on `/login` from one IP within 60 s.
+- `server_errors` (medium): 10 or more `5xx` from any IP within 60 s. The
+alert has no IP.
+- `scanner` (low): 20 or more `404` from one IP within 60 s.
+
+Alerts are saved in the `alerts` table. If the same rule and IP already has an
+open alert, the new lines add to its `count` and update `last_seen`; no second
+alert is made.
 
 `GET /events?limit=50` returns the newest events first:
 `{"count":1,"events":[...]}`. `limit` must be 1 to 500.
@@ -125,8 +131,9 @@ Sample log lines:
 ```
 
 `auth.log` has 7 failed logins from `203.0.113.7` in 40 s (the brute-force
-burst). `web.log` has 12 `500` errors in 45 s and 22 `404`s from one IP in
-42 s. These are for the detectors in Task 4 and Task 6.
+burst). `web.log` has 12 `500` errors in 44 s and 22 `404`s from one IP in
+42 s. The sample logs make three alerts: `brute_force`, `server_errors` and
+`scanner`.
 
 ## Run the frontend (Task 5)
 
