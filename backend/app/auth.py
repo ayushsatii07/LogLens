@@ -85,6 +85,20 @@ def require_user(
     return user
 
 
+def cookie_flags() -> tuple[str, bool]:
+    """Return the SameSite value and the Secure flag for the session cookie.
+
+    LOGLENS_COOKIE_SAMESITE=lax (default) is for a page on the same origin or
+    the same site. Use none for a page on another site: the cookie then has the
+    Secure flag and needs HTTPS. LOGLENS_COOKIE_SECURE=1 forces Secure with lax.
+    """
+    samesite = os.environ.get("LOGLENS_COOKIE_SAMESITE", "lax").strip().lower()
+    if samesite not in ("lax", "strict", "none"):
+        samesite = "lax"
+    secure = samesite == "none" or os.environ.get("LOGLENS_COOKIE_SECURE", "").strip() == "1"
+    return samesite, secure
+
+
 class LoginIn(BaseModel):
     username: str
     password: str
@@ -98,12 +112,14 @@ def login(payload: LoginIn, response: Response):
     ok_password = secrets.compare_digest(payload.password.encode(), expected_password.encode())
     if not (ok_user and ok_password):
         raise HTTPException(status_code=401, detail="Wrong username or password")
+    samesite, secure = cookie_flags()
     response.set_cookie(
         SESSION_COOKIE,
         make_session(expected_user),
         max_age=SESSION_TTL_SECONDS,
         httponly=True,
-        samesite="lax",
+        samesite=samesite,
+        secure=secure,
         path="/",
     )
     return {"ok": True, "user": expected_user}
@@ -112,7 +128,8 @@ def login(payload: LoginIn, response: Response):
 @router.post("/logout")
 def logout(response: Response):
     """Clear the session cookie."""
-    response.delete_cookie(SESSION_COOKIE, path="/")
+    samesite, secure = cookie_flags()
+    response.delete_cookie(SESSION_COOKIE, path="/", samesite=samesite, secure=secure)
     return {"ok": True}
 
 

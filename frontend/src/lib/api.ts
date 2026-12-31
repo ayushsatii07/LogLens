@@ -1,5 +1,13 @@
 export type SeverityFilter = "all" | "high" | "medium" | "low";
 
+// The API address. Empty means the same origin (the Vite dev proxy in local
+// dev). Set VITE_API_BASE at build time when the API is on another origin.
+const API_BASE = (import.meta.env.VITE_API_BASE ?? "").replace(/\/+$/, "");
+
+function apiUrl(url: string): string {
+  return `${API_BASE}${url}`;
+}
+
 export class ApiError extends Error {
   status: number;
 
@@ -42,7 +50,10 @@ export interface MinuteBucket {
 }
 
 async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  const res = await fetch(apiUrl(url), {
+    headers: { Accept: "application/json" },
+    credentials: "include",
+  });
   if (!res.ok) {
     throw new ApiError(url, res.status);
   }
@@ -52,9 +63,10 @@ async function getJson<T>(url: string): Promise<T> {
 async function postJson<T>(url: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(url, {
+  const res = await fetch(apiUrl(url), {
     method: "POST",
     headers,
+    credentials: "include",
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {

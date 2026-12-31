@@ -43,6 +43,7 @@ loglens/
 - [x] Task 7: `POST /alerts/{id}/ack` and the "Mark as read" button
 - [x] Task 8: severity filter, IP search and events-per-minute chart
 - [x] Task 9: dashboard login with a session cookie
+- [ ] Task 10: deploy and demo replay script (replay script and Render blueprint are in the repo; live deploy pending)
 
 ## Run the backend
 
@@ -209,6 +210,72 @@ count.
 
 ![Live page](docs/screenshots/live.png)
 
+## Demo mode: replay the sample logs (Task 10)
+
+`agent/replay.py` sends the sample logs to the API fast, so the dashboard fills
+in about 10 seconds. It moves and shrinks the event times so the whole log fits
+in the newest 20 minutes. Then it sends the 200 lines in batches placed at the
+quiet gaps of the log, so a burst of lines stays in one batch and the rules
+fire. The three alerts (brute_force, server_errors, scanner) and the chart then
+appear.
+
+```
+export LOGLENS_API_KEY=your-key
+python3 agent/replay.py
+
+# Against a deployed backend, again and again:
+python3 agent/replay.py --api-url https://loglens-api.onrender.com --loop
+```
+
+Options: `--api-url` and `--api-key` (default: the agent config and
+`LOGLENS_API_KEY`), `--logs-dir`, `--seconds` (default 10), `--span-minutes`
+(default 20), `--loop`, `--pause` (default 5) and `--config`.
+
+## Deploy (Task 10)
+
+`render.yaml` is a Render blueprint with two free services:
+
+- `loglens-api`: the FastAPI backend from `backend/`, start command
+  `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health check `/health`.
+- `loglens-web`: the static frontend from `frontend/`, built with
+  `npm ci && npm run build` and served from `dist`.
+
+Steps:
+
+1. Open https://render.com/deploy?repo=https://github.com/ayushsatii07/LogLens
+   and sign in with GitHub.
+2. Type a value for `LOGLENS_API_KEY` (any long random text; the agent and the
+   replay script use it) and `LOGLENS_PASSWORD` (the dashboard password).
+   `LOGLENS_USER` is `admin`.
+3. Click "Deploy Blueprint" and wait for both services.
+4. If Render gives the services other names, change the two URLs in the
+   blueprint and deploy again: `LOGLENS_CORS_ORIGINS` on the backend is the
+   frontend URL, and `VITE_API_BASE` on the frontend is the backend URL.
+5. Fill the demo data: `LOGLENS_API_KEY=... python3 agent/replay.py
+   --api-url https://<backend>`. Open the frontend URL, sign in as `admin`, and
+   the alerts show up in about 10 seconds.
+
+Settings for a frontend on another origin:
+
+- `LOGLENS_CORS_ORIGINS` (backend): comma-separated origins that may call the
+  API, for example `https://loglens-web.onrender.com`. Empty means no
+  cross-origin calls. The middleware reads it on each request.
+- `LOGLENS_COOKIE_SAMESITE` (backend): `none` for a page on another site. The
+  cookie then gets the `Secure` flag and needs HTTPS. `lax` (default) is for
+  the same origin or the same site. `LOGLENS_COOKIE_SECURE=1` forces `Secure`
+  with `lax`.
+- `VITE_API_BASE` (frontend, at build time): the API URL. Empty means the same
+  origin (the Vite dev proxy). The page sends cookies with `credentials:
+  include`.
+
+The free Render services sleep after 15 minutes without traffic, so the first
+visit can take about a minute. The disk is temporary: the SQLite data can be
+lost on a restart or a deploy. Run the replay script again to fill the demo.
+
+Any static host works for the frontend (Render, Vercel, Netlify, GitHub Pages):
+set `VITE_API_BASE` to the backend URL at build time, and add the site origin
+to `LOGLENS_CORS_ORIGINS` on the backend.
+
 ## Run the tests
 
 ```
@@ -216,6 +283,7 @@ cd backend
 pytest -q
 ```
 
-The tests also cover the agent (`app/tests/test_agent.py`), the sample logs,
-the detectors (`app/tests/test_detectors.py`) and the login
-(`app/tests/test_auth.py`).
+The tests also cover the agent (`app/tests/test_agent.py`), the replay script
+(`app/tests/test_replay.py`), the sample logs, the detectors
+(`app/tests/test_detectors.py`), the login (`app/tests/test_auth.py`) and the
+CORS and cookie settings for deploy (`app/tests/test_deploy.py`).
