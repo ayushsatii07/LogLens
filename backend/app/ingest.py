@@ -4,7 +4,7 @@ from typing import Union
 
 from fastapi import APIRouter, Depends, Query
 
-from .auth import require_api_key
+from .auth import require_api_key, require_user
 from .db import get_conn
 from .detectors import build_summary, run_rules
 from .models import EventIn, to_utc_iso
@@ -86,7 +86,7 @@ def _like_pattern(text: str) -> str:
     return f"%{escaped}%"
 
 
-@router.get("/events")
+@router.get("/events", dependencies=[Depends(require_user)])
 def list_events(
     limit: int = Query(default=50, ge=1, le=500),
     ip: str | None = Query(default=None, max_length=64),

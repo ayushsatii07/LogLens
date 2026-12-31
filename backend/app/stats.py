@@ -2,9 +2,10 @@
 
 from fastapi import APIRouter, Depends, Query
 
+from .auth import require_user
 from .db import get_conn
 
-router = APIRouter(tags=["stats"])
+router = APIRouter(tags=["stats"], dependencies=[Depends(require_user)])
 
 
 @router.get("/stats/events-per-minute")

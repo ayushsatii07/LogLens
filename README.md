@@ -42,6 +42,7 @@ loglens/
 - [x] Task 6: `server_errors` and `scanner` rules
 - [x] Task 7: `POST /alerts/{id}/ack` and the "Mark as read" button
 - [x] Task 8: severity filter, IP search and events-per-minute chart
+- [x] Task 9: dashboard login with a session cookie
 
 ## Run the backend
 
@@ -53,13 +54,19 @@ pip install -e ".[dev]"
 uvicorn app.main:app --reload
 ```
 
-Copy `backend/.env.example` to `backend/.env` and set `LOGLENS_API_KEY` to a
-long random string. Export it before you start the server:
+Copy `backend/.env.example` to `backend/.env` and fill in real values. Export
+them before you start the server:
 
 ```
 export LOGLENS_API_KEY=your-key
+export LOGLENS_USER=admin
+export LOGLENS_PASSWORD=your-password
 uvicorn app.main:app --reload
 ```
+
+`LOGLENS_SESSION_SECRET` is optional. It signs the session cookie. If it is
+empty, the key is made from `LOGLENS_PASSWORD`. Set a long random string in
+production.
 
 Then open http://localhost:8000/health. You should see `{"ok":true}`.
 API docs are at http://localhost:8000/docs.
@@ -110,6 +117,30 @@ chart on the live page:
 `open` to `ack`, and it leaves the open list. The reply is the alert. You can
 call it again without an error. A missing id gives `404`.
 
+## Login (Task 9)
+
+The dashboard has one user. Set `LOGLENS_USER` and `LOGLENS_PASSWORD` on the
+server. The login page calls `POST /auth/login` with `{"username": ...,
+"password": ...}`. The reply sets an HTTP-only cookie `loglens_session`, and
+it lasts 12 hours.
+
+- `GET /auth/me` returns `{"user": "admin"}` when the cookie is good, else `401`.
+- `POST /auth/logout` clears the cookie.
+- Without a good cookie, `GET /events`, `GET /alerts`,
+  `POST /alerts/{id}/ack` and `GET /stats/events-per-minute` give `401`.
+- `POST /events` still uses the `X-API-Key` header for the agent. `GET /health`
+  is open.
+
+A wrong user or password gives `401`. If login is not set up (no user, no
+password, or password `change-me`), login gives `503`.
+
+```
+curl -c cookies.txt -X POST http://localhost:8000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"your-password"}'
+curl -b cookies.txt http://localhost:8000/alerts
+```
+
 ## Run the agent (Task 3)
 
 The agent reads `sample-logs/auth.log` (app auth log) and `sample-logs/web.log`
@@ -159,11 +190,17 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The page shows two lists: open alerts and recent
-events. It calls `GET /events` and `GET /alerts` every 3 s. In dev, Vite sends
-`/events` and `/alerts` to the backend on port 8000. Each alert has a
+Open http://localhost:5173. First you see the sign-in page. Log in with
+`LOGLENS_USER` and `LOGLENS_PASSWORD`. Use "Sign out" to leave.
+
+![Login page](docs/screenshots/login.png)
+
+After login, the page shows two lists: open alerts and recent events. It calls
+`GET /events` and `GET /alerts` every 3 s. In dev, Vite sends `/auth`,
+`/events`, `/alerts` and `/stats` to the backend on port 8000. Each alert has a
 "Mark as read" button. It calls `POST /alerts/{id}/ack`, and the alert leaves
-the open list.
+the open list. When the cookie is gone or old, the page goes back to the
+sign-in form.
 
 The alerts panel has a severity filter (All, High, Medium, Low). The events
 panel has an IP search box. A small bar chart at the top shows events per
@@ -179,5 +216,6 @@ cd backend
 pytest -q
 ```
 
-The tests also cover the agent (`app/tests/test_agent.py`), the sample logs and
-the detectors (`app/tests/test_detectors.py`).
+The tests also cover the agent (`app/tests/test_agent.py`), the sample logs,
+the detectors (`app/tests/test_detectors.py`) and the login
+(`app/tests/test_auth.py`).

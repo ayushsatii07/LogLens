@@ -1,5 +1,15 @@
 export type SeverityFilter = "all" | "high" | "medium" | "low";
 
+export class ApiError extends Error {
+  status: number;
+
+  constructor(url: string, status: number) {
+    super(`${url} answered with status ${status}`);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 export interface EventRow {
   id: number;
   ts: string;
@@ -34,9 +44,37 @@ export interface MinuteBucket {
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { headers: { Accept: "application/json" } });
   if (!res.ok) {
-    throw new Error(`${url} answered with status ${res.status}`);
+    throw new ApiError(url, res.status);
   }
   return (await res.json()) as T;
+}
+
+async function postJson<T>(url: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const res = await fetch(url, {
+    method: "POST",
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new ApiError(url, res.status);
+  }
+  return (await res.json()) as T;
+}
+
+export async function fetchMe(): Promise<string> {
+  const body = await getJson<{ user: string }>("/auth/me");
+  return body.user;
+}
+
+export async function login(username: string, password: string): Promise<string> {
+  const body = await postJson<{ ok: boolean; user: string }>("/auth/login", { username, password });
+  return body.user;
+}
+
+export async function logout(): Promise<void> {
+  await postJson<{ ok: boolean }>("/auth/logout");
 }
 
 export async function fetchEvents(limit = 50, ip = ""): Promise<EventRow[]> {
@@ -54,14 +92,7 @@ export async function fetchAlerts(limit = 50, severity: SeverityFilter = "all"):
 }
 
 export async function ackAlert(id: number): Promise<AlertRow> {
-  const res = await fetch(`/alerts/${id}/ack`, {
-    method: "POST",
-    headers: { Accept: "application/json" },
-  });
-  if (!res.ok) {
-    throw new Error(`/alerts/${id}/ack answered with status ${res.status}`);
-  }
-  return (await res.json()) as AlertRow;
+  return postJson<AlertRow>(`/alerts/${id}/ack`);
 }
 
 export async function fetchEventsPerMinute(minutes = 30): Promise<{ events: number; buckets: MinuteBucket[] }> {

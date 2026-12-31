@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import EventsChart from "../components/EventsChart";
 import {
   ackAlert,
+  ApiError,
   fetchAlerts,
   fetchEvents,
   fetchEventsPerMinute,
@@ -19,6 +20,12 @@ const SEVERITIES: { value: SeverityFilter; label: string }[] = [
   { value: "medium", label: "Medium" },
   { value: "low", label: "Low" },
 ];
+
+interface LiveProps {
+  user: string;
+  onLogout: () => void;
+  onUnauthorized: () => void;
+}
 
 function clock(ts: string): string {
   // "2026-12-29T10:15:02Z" -> "10:15:02"
@@ -44,7 +51,7 @@ function requestText(e: EventRow): string {
   return `${e.method ?? ""} ${e.path ?? ""}`.trim();
 }
 
-export default function Live() {
+export default function Live({ user, onLogout, onUnauthorized }: LiveProps) {
   const [events, setEvents] = useState<EventRow[]>([]);
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
   const [buckets, setBuckets] = useState<MinuteBucket[]>([]);
@@ -76,9 +83,13 @@ export default function Live() {
       setError(null);
       setUpdatedAt(new Date().toISOString().slice(11, 19));
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
       setError(err instanceof Error ? err.message : "Could not reach the API");
     }
-  }, [severity, ipFilter]);
+  }, [onUnauthorized, severity, ipFilter]);
 
   useEffect(() => {
     refresh();
@@ -92,6 +103,10 @@ export default function Live() {
       await ackAlert(id);
       await refresh();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
       setError(err instanceof Error ? err.message : "Could not mark the alert as read");
     } finally {
       setAckingId(null);
@@ -106,15 +121,21 @@ export default function Live() {
           <h1>LogLens</h1>
           <span className="brand-sub">Live monitor</span>
         </div>
-        <div className="status">
-          {error ? (
-            <span className="status-error">{error}</span>
-          ) : (
-            <span className="status-ok">
-              <span className="dot" aria-hidden="true" />
-              Polls every 3 s{updatedAt ? ` · Updated ${updatedAt} UTC` : ""}
-            </span>
-          )}
+        <div className="topbar-right">
+          <div className="status">
+            {error ? (
+              <span className="status-error">{error}</span>
+            ) : (
+              <span className="status-ok">
+                <span className="dot" aria-hidden="true" />
+                Polls every 3 s{updatedAt ? ` · Updated ${updatedAt} UTC` : ""}
+              </span>
+            )}
+          </div>
+          <span className="user-chip">{user}</span>
+          <button type="button" className="filter-btn" onClick={onLogout}>
+            Sign out
+          </button>
         </div>
       </header>
 

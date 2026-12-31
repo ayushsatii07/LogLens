@@ -4,9 +4,10 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from .auth import require_user
 from .db import get_conn
 
-router = APIRouter(tags=["alerts"])
+router = APIRouter(tags=["alerts"], dependencies=[Depends(require_user)])
 
 ALERT_COLUMNS = "id, rule, severity, ip, first_seen, last_seen, count, summary, status, created_at"
 

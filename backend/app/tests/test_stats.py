@@ -13,7 +13,11 @@ START = datetime(2026, 12, 29, 10, 15, 2, tzinfo=timezone.utc)
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("LOGLENS_API_KEY", KEY)
     monkeypatch.setenv("LOGLENS_DB", str(tmp_path / "test.db"))
+    monkeypatch.setenv("LOGLENS_USER", "admin")
+    monkeypatch.setenv("LOGLENS_PASSWORD", "test-pass")
     with TestClient(app) as c:
+        r = c.post("/auth/login", json={"username": "admin", "password": "test-pass"})
+        assert r.status_code == 200
         yield c
 
 
