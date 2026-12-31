@@ -2,6 +2,10 @@
 
 A small log monitor with alerts.
 
+Live demo: https://loglens-web-7vkb.onrender.com (sign in as `admin`).
+The free service sleeps when it is idle, so the first visit can take about a
+minute.
+
 A Python agent reads server log lines and sends them to the LogLens API. The API
 saves the lines, runs three rules on them, and opens an alert when it sees a
 bad pattern. A React page shows the alerts, the recent lines and a chart of
@@ -237,8 +241,13 @@ curl -b cookies.txt http://localhost:8000/alerts
 
 - `loglens-api`: the FastAPI backend from `backend/`, start command
   `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health check `/health`.
+  Live at https://loglens-api-97dr.onrender.com.
 - `loglens-web`: the static frontend from `frontend/`, built with
   `npm ci && npm run build` and served from `dist`.
+  Live at https://loglens-web-7vkb.onrender.com.
+
+Render added a short suffix to both service names, so the two URLs in
+`render.yaml` use the live names. The Blueprint syncs on each push to `main`.
 
 Steps:
 
@@ -249,7 +258,7 @@ Steps:
    `LOGLENS_USER` is `admin`.
 3. Click "Deploy Blueprint" and wait for both services.
 4. If Render gives the services other names, change the two URLs in the
-   blueprint and deploy again: `LOGLENS_CORS_ORIGINS` on the backend is the
+   blueprint and push: `LOGLENS_CORS_ORIGINS` on the backend is the
    frontend URL, and `VITE_API_BASE` on the frontend is the backend URL.
 5. Fill the demo data: `LOGLENS_API_KEY=... python3 agent/replay.py
    --api-url https://<backend>`. Open the frontend URL, sign in as `admin`, and
@@ -258,7 +267,7 @@ Steps:
 Settings for a frontend on another origin:
 
 - `LOGLENS_CORS_ORIGINS` (backend): comma-separated origins that may call the
-  API, for example `https://loglens-web.onrender.com`. Empty means no
+  API, for example `https://loglens-web-7vkb.onrender.com`. Empty means no
   cross-origin calls. The middleware reads it on each request.
 - `LOGLENS_COOKIE_SAMESITE` (backend): `none` for a page on another site. The
   cookie then gets the `Secure` flag and needs HTTPS. `lax` (default) is for
@@ -271,6 +280,11 @@ Settings for a frontend on another origin:
 The free Render services sleep after 15 minutes without traffic, so the first
 visit can take about a minute. The disk is temporary: the SQLite data can be
 lost on a restart or a deploy. Run the replay script again to fill the demo.
+
+Render puts Cloudflare in front of the API. Cloudflare returns `403` for a
+request body with a path-traversal string like `..%2f..%2fetc/passwd`, so the
+sample logs use other `404` probes for the scanner burst. A real agent on
+Render must drop or change such lines too.
 
 Any static host works for the frontend (Render, Vercel, Netlify, GitHub Pages):
 set `VITE_API_BASE` to the backend URL at build time, and add the site origin
@@ -331,7 +345,7 @@ loglens/
 - [x] Task 7: `POST /alerts/{id}/ack` and the "Mark as read" button
 - [x] Task 8: severity filter, IP search and events-per-minute chart
 - [x] Task 9: dashboard login with a session cookie
-- [ ] Task 10: deploy on Render and demo replay script (replay script and
-  `render.yaml` are in the repo; live service not confirmed yet)
+- [x] Task 10: deploy on Render and demo replay script (live at
+  https://loglens-web-7vkb.onrender.com; replay fills the demo in 10 s)
 - [x] Task 11: README with diagram, 3 screenshots, setup steps and the hard bug
 - [x] Task 12: CI with GitHub Actions runs `pytest` on each push
