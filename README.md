@@ -37,7 +37,7 @@ loglens/
 - [x] Task 1: repo skeleton and `GET /health`
 - [x] Task 2: events table and `POST /events`
 - [x] Task 3: the agent and sample logs
-- [ ] Task 4: brute-force rule and tests
+- [x] Task 4: brute-force rule and tests
 - [ ] Task 5: alerts list and live page
 
 ## Run the backend
@@ -77,6 +77,12 @@ curl -X POST http://localhost:8000/events \
 ```
 
 The reply is `{"saved":1}`.
+
+After saving, `POST /events` runs the detectors on the new events. A
+`brute_force` alert opens when 5 or more `401` on `/login` come from one IP
+within 60 s. The alert is saved in the `alerts` table. If the same IP already
+has an open `brute_force` alert, the new lines add to its `count` and update
+`last_seen`; no second alert is made.
 
 `GET /events?limit=50` returns the newest events first:
 `{"count":1,"events":[...]}`. `limit` must be 1 to 500.
@@ -126,4 +132,5 @@ cd backend
 pytest -q
 ```
 
-The tests also cover the agent (`app/tests/test_agent.py`) and the sample logs.
+The tests also cover the agent (`app/tests/test_agent.py`), the sample logs and
+the detectors (`app/tests/test_detectors.py`).

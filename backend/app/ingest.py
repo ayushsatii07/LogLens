@@ -6,9 +6,48 @@ from fastapi import APIRouter, Depends, Query
 
 from .auth import require_api_key
 from .db import get_conn
+from .detectors import build_summary, run_rules
 from .models import EventIn, to_utc_iso
 
 router = APIRouter(tags=["events"])
+
+
+def save_alerts(conn, alerts: list[dict]) -> None:
+    """Save alerts. Add to the open alert for the same rule and IP, if one exists."""
+    for a in alerts:
+        row = conn.execute(
+            """
+            SELECT id, count, first_seen
+            FROM alerts
+            WHERE rule = ? AND ip = ? AND status = 'open'
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (a["rule"], a["ip"]),
+        ).fetchone()
+        if row is not None:
+            total = row["count"] + a["count"]
+            summary = build_summary(a["rule"], total, a["ip"], row["first_seen"], a["last_seen"])
+            conn.execute(
+                "UPDATE alerts SET count = ?, last_seen = ?, summary = ? WHERE id = ?",
+                (total, a["last_seen"], summary, row["id"]),
+            )
+        else:
+            conn.execute(
+                """
+                INSERT INTO alerts (rule, severity, ip, first_seen, last_seen, count, summary)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    a["rule"],
+                    a["severity"],
+                    a["ip"],
+                    a["first_seen"],
+                    a["last_seen"],
+                    a["count"],
+                    a["summary"],
+                ),
+            )
 
 
 @router.post("/events", dependencies=[Depends(require_api_key)])
@@ -28,6 +67,7 @@ def create_events(payload: Union[EventIn, list[EventIn]], conn=Depends(get_conn)
         )
         for e in events
     ]
+    alerts = run_rules(events)
     with conn:
         conn.executemany(
             """
@@ -36,7 +76,7 @@ def create_events(payload: Union[EventIn, list[EventIn]], conn=Depends(get_conn)
             """,
             rows,
         )
-    # TODO Task 4: run the detectors on the new events after saving.
+        save_alerts(conn, alerts)
     return {"saved": len(rows)}
 
 
