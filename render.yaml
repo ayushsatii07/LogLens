@@ -1,6 +1,10 @@
 # Render blueprint for LogLens (Task 10).
 # Open https://render.com/deploy?repo=https://github.com/ayushsatii07/LogLens
 # and sign in with GitHub. Render asks for the values marked sync: false.
+#
+# Live services (Render added a short suffix to both names):
+#   API: https://loglens-api-97dr.onrender.com
+#   Web: https://loglens-web-7vkb.onrender.com
 # If Render gives the services other names, change the two URLs below to match:
 # LOGLENS_CORS_ORIGINS on the backend, VITE_API_BASE on the frontend.
 
@@ -25,7 +29,7 @@ services:
       - key: LOGLENS_SESSION_SECRET
         generateValue: true
       - key: LOGLENS_CORS_ORIGINS
-        value: https://loglens-web.onrender.com
+        value: https://loglens-web-7vkb.onrender.com
       - key: LOGLENS_COOKIE_SAMESITE
         value: none
 
@@ -37,7 +41,7 @@ services:
     staticPublishPath: dist
     envVars:
       - key: VITE_API_BASE
-        value: https://loglens-api.onrender.com
+        value: https://loglens-api-97dr.onrender.com
     routes:
       - type: rewrite
         source: /*
