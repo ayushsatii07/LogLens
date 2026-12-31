@@ -74,6 +74,11 @@ The live page after the agent sends the sample logs: the events-per-minute
 chart, three open alerts (`brute_force`, `server_errors`, `scanner`) and the
 recent events. Each alert has a "Mark as read" button.
 
+![Live deploy](docs/screenshots/live-render.png)
+
+The live demo on Render after `agent/replay.py`: 200 events in 21 minutes and
+three open alerts (`scanner` 22, `server_errors` 12, `brute_force` 7).
+
 ![Filtered view](docs/screenshots/filtered.png)
 
 The same page after the demo replay script: the alert filter is set to High
@@ -247,7 +252,8 @@ curl -b cookies.txt http://localhost:8000/alerts
   Live at https://loglens-web-7vkb.onrender.com.
 
 Render added a short suffix to both service names, so the two URLs in
-`render.yaml` use the live names. The Blueprint syncs on each push to `main`.
+`render.yaml` use the live names. Render deploys a service on each push to
+`main` that changes its folder (`backend/` or `frontend/`).
 
 Steps:
 
@@ -329,7 +335,7 @@ loglens/
 │   ├── index.html, package.json, vite.config.ts
 │   └── src/                  App, Login, Live, EventsChart, lib/api.ts
 ├── sample-logs/              fake logs with the three attacks inside
-├── docs/screenshots/         login.png, live.png, filtered.png
+├── docs/screenshots/         login.png, live.png, live-render.png, filtered.png
 ├── render.yaml               Render blueprint (API + static page)
 └── .github/workflows/ci.yml  runs pytest on each push
 ```
