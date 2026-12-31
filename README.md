@@ -38,7 +38,7 @@ loglens/
 - [x] Task 2: events table and `POST /events`
 - [x] Task 3: the agent and sample logs
 - [x] Task 4: brute-force rule and tests
-- [ ] Task 5: alerts list and live page
+- [x] Task 5: alerts list and live page
 
 ## Run the backend
 
@@ -87,6 +87,9 @@ has an open `brute_force` alert, the new lines add to its `count` and update
 `GET /events?limit=50` returns the newest events first:
 `{"count":1,"events":[...]}`. `limit` must be 1 to 500.
 
+`GET /alerts?limit=50` returns the open alerts, newest activity first:
+`{"count":1,"alerts":[...]}`. Alerts with status `ack` are not in the list.
+
 ## Run the agent (Task 3)
 
 The agent reads `sample-logs/auth.log` (app auth log) and `sample-logs/web.log`
@@ -124,6 +127,22 @@ Sample log lines:
 `auth.log` has 7 failed logins from `203.0.113.7` in 40 s (the brute-force
 burst). `web.log` has 12 `500` errors in 45 s and 22 `404`s from one IP in
 42 s. These are for the detectors in Task 4 and Task 6.
+
+## Run the frontend (Task 5)
+
+Start the backend on port 8000 and the agent first. Then:
+
+```
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. The page shows two lists: open alerts and recent
+events. It calls `GET /events` and `GET /alerts` every 3 s. In dev, Vite sends
+`/events` and `/alerts` to the backend on port 8000.
+
+![Live page](docs/screenshots/live.png)
 
 ## Run the tests
 

@@ -46,8 +46,13 @@ def db_path() -> str:
 
 
 def connect(path: str | None = None) -> sqlite3.Connection:
-    """Open a connection with rows you can read by column name."""
-    conn = sqlite3.connect(path or db_path())
+    """Open a connection with rows you can read by column name.
+
+    check_same_thread=False is needed because FastAPI runs the DB dependency
+    and the route in different worker threads. Each request has its own
+    connection, so it is not shared.
+    """
+    conn = sqlite3.connect(path or db_path(), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     return conn
 

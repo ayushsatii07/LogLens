@@ -1,0 +1,155 @@
+import { useEffect, useState } from "react";
+import { fetchAlerts, fetchEvents, type AlertRow, type EventRow } from "../lib/api";
+
+const POLL_MS = 3000;
+
+function clock(ts: string): string {
+  // "2026-12-29T10:15:02Z" -> "10:15:02"
+  return ts.slice(11, 19);
+}
+
+function severityClass(severity: string): string {
+  if (severity === "high") return "badge badge-high";
+  if (severity === "medium") return "badge badge-medium";
+  return "badge badge-low";
+}
+
+function statusClass(status: number | null): string {
+  if (status === null) return "code";
+  if (status >= 500) return "code code-5xx";
+  if (status >= 400) return "code code-4xx";
+  if (status >= 300) return "code code-3xx";
+  return "code code-ok";
+}
+
+function requestText(e: EventRow): string {
+  if (!e.method && !e.path) return "—";
+  return `${e.method ?? ""} ${e.path ?? ""}`.trim();
+}
+
+export default function Live() {
+  const [events, setEvents] = useState<EventRow[]>([]);
+  const [alerts, setAlerts] = useState<AlertRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+
+  useEffect(() => {
+    let stopped = false;
+
+    async function refresh() {
+      try {
+        const [nextEvents, nextAlerts] = await Promise.all([fetchEvents(50), fetchAlerts(50)]);
+        if (stopped) return;
+        setEvents(nextEvents);
+        setAlerts(nextAlerts);
+        setError(null);
+        setUpdatedAt(new Date().toISOString().slice(11, 19));
+      } catch (err) {
+        if (stopped) return;
+        setError(err instanceof Error ? err.message : "Could not reach the API");
+      }
+    }
+
+    refresh();
+    const timer = window.setInterval(refresh, POLL_MS);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          <h1>LogLens</h1>
+          <span className="brand-sub">Live monitor</span>
+        </div>
+        <div className="status">
+          {error ? (
+            <span className="status-error">{error}</span>
+          ) : (
+            <span className="status-ok">
+              <span className="dot" aria-hidden="true" />
+              Polls every 3 s{updatedAt ? ` · Updated ${updatedAt} UTC` : ""}
+            </span>
+          )}
+        </div>
+      </header>
+
+      <main className="grid">
+        <section className="panel" aria-labelledby="alerts-title">
+          <div className="panel-head">
+            <h2 id="alerts-title">Open alerts</h2>
+            <span className="pill">{alerts.length}</span>
+          </div>
+          {alerts.length === 0 ? (
+            <p className="empty">No open alerts. They appear here when a rule fires.</p>
+          ) : (
+            <ul className="alert-list">
+              {alerts.map((a) => (
+                <li key={a.id} className="alert-card">
+                  <div className="alert-top">
+                    <span className={severityClass(a.severity)}>{a.severity.toUpperCase()}</span>
+                    <span className="rule">{a.rule}</span>
+                    <span className="alert-count">{a.count} lines</span>
+                  </div>
+                  <p className="alert-summary">{a.summary}</p>
+                  <div className="alert-meta">
+                    <span>{a.ip ?? "no IP"}</span>
+                    <span>
+                      {clock(a.first_seen)} → {clock(a.last_seen)} UTC
+                    </span>
+                    <span>open</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="panel" aria-labelledby="events-title">
+          <div className="panel-head">
+            <h2 id="events-title">Recent events</h2>
+            <span className="pill">{events.length}</span>
+          </div>
+          {events.length === 0 ? (
+            <p className="empty">No events yet. Start the agent to send log lines.</p>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Time (UTC)</th>
+                    <th>Source</th>
+                    <th>Client</th>
+                    <th>Request</th>
+                    <th>Status</th>
+                    <th>Message</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {events.map((e) => (
+                    <tr key={e.id}>
+                      <td className="mono">{clock(e.ts)}</td>
+                      <td className="mono">{e.source || "—"}</td>
+                      <td className="mono">{e.ip ?? "—"}</td>
+                      <td className="mono">{requestText(e)}</td>
+                      <td>
+                        <span className={statusClass(e.status)}>{e.status ?? "—"}</span>
+                      </td>
+                      <td className="message" title={e.message}>
+                        {e.message}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}

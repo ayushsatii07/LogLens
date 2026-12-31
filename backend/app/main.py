@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from . import ingest
+from . import alerts, ingest
 from .db import init_db
 
 
@@ -17,6 +17,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="LogLens", version="0.1.0", lifespan=lifespan)
 
 app.include_router(ingest.router)
+app.include_router(alerts.router)
 
 
 @app.get("/health")

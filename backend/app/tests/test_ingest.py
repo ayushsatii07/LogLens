@@ -1,6 +1,9 @@
+import threading
+
 import pytest
 from fastapi.testclient import TestClient
 
+from app.db import connect, init_db
 from app.main import app
 
 KEY = "test-key-123"
@@ -94,3 +97,22 @@ def test_bad_event_is_422(client):
 def test_limit_out_of_range_is_422(client):
     assert client.get("/events?limit=0").status_code == 422
     assert client.get("/events?limit=1000").status_code == 422
+
+
+def test_db_connection_can_cross_threads(tmp_path, monkeypatch):
+    """FastAPI runs the DB dependency and the route in different worker threads."""
+    monkeypatch.setenv("LOGLENS_DB", str(tmp_path / "test.db"))
+    init_db()
+    conn = connect()
+    try:
+        result = {}
+
+        def work():
+            result["one"] = conn.execute("SELECT 1").fetchone()[0]
+
+        t = threading.Thread(target=work)
+        t.start()
+        t.join()
+        assert result["one"] == 1
+    finally:
+        conn.close()
