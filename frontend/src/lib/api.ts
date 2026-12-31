@@ -1,3 +1,5 @@
+export type SeverityFilter = "all" | "high" | "medium" | "low";
+
 export interface EventRow {
   id: number;
   ts: string;
@@ -24,6 +26,11 @@ export interface AlertRow {
   created_at: string;
 }
 
+export interface MinuteBucket {
+  minute: string;
+  count: number;
+}
+
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { headers: { Accept: "application/json" } });
   if (!res.ok) {
@@ -32,13 +39,17 @@ async function getJson<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-export async function fetchEvents(limit = 50): Promise<EventRow[]> {
-  const body = await getJson<{ count: number; events: EventRow[] }>(`/events?limit=${limit}`);
+export async function fetchEvents(limit = 50, ip = ""): Promise<EventRow[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (ip) params.set("ip", ip);
+  const body = await getJson<{ count: number; events: EventRow[] }>(`/events?${params}`);
   return body.events;
 }
 
-export async function fetchAlerts(limit = 50): Promise<AlertRow[]> {
-  const body = await getJson<{ count: number; alerts: AlertRow[] }>(`/alerts?limit=${limit}`);
+export async function fetchAlerts(limit = 50, severity: SeverityFilter = "all"): Promise<AlertRow[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (severity !== "all") params.set("severity", severity);
+  const body = await getJson<{ count: number; alerts: AlertRow[] }>(`/alerts?${params}`);
   return body.alerts;
 }
 
@@ -51,4 +62,9 @@ export async function ackAlert(id: number): Promise<AlertRow> {
     throw new Error(`/alerts/${id}/ack answered with status ${res.status}`);
   }
   return (await res.json()) as AlertRow;
+}
+
+export async function fetchEventsPerMinute(minutes = 30): Promise<{ events: number; buckets: MinuteBucket[] }> {
+  const params = new URLSearchParams({ minutes: String(minutes) });
+  return getJson<{ count: number; events: number; buckets: MinuteBucket[] }>(`/stats/events-per-minute?${params}`);
 }

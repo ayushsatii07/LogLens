@@ -84,6 +84,39 @@ def test_alerts_newest_first_with_activity(client):
     assert [a["ip"] for a in body["alerts"]] == ["198.51.100.9", "203.0.113.7"]
 
 
+def test_alerts_filter_by_severity(client):
+    post_burst(client, ip="203.0.113.7", start=0)  # brute_force -> high
+    errors = [
+        {
+            "ts": (START + timedelta(seconds=100 + i * 4)).isoformat(),
+            "source": "web-1",
+            "ip": "198.51.100.5",
+            "method": "GET",
+            "path": "/api/orders",
+            "status": 500,
+            "message": "GET /api/orders returned 500",
+            "raw": "line",
+        }
+        for i in range(10)
+    ]
+    r = client.post("/events", json=errors, headers={"X-API-Key": KEY})
+    assert r.status_code == 200
+
+    assert client.get("/alerts").json()["count"] == 2
+    high = client.get("/alerts?severity=high").json()
+    assert [a["rule"] for a in high["alerts"]] == ["brute_force"]
+    medium = client.get("/alerts?severity=medium").json()
+    assert [a["rule"] for a in medium["alerts"]] == ["server_errors"]
+    assert client.get("/alerts?severity=low").json() == {"count": 0, "alerts": []}
+    assert client.get("/alerts?severity=extreme").status_code == 422
+
+    # Acked alerts stay hidden when a severity filter is used.
+    alert_id = high["alerts"][0]["id"]
+    client.post(f"/alerts/{alert_id}/ack")
+    assert client.get("/alerts?severity=high").json() == {"count": 0, "alerts": []}
+    assert client.get("/alerts?severity=medium").json()["count"] == 1
+
+
 def test_ack_marks_alert_and_hides_it_from_the_list(client):
     post_burst(client, count=7)
     alert = client.get("/alerts").json()["alerts"][0]

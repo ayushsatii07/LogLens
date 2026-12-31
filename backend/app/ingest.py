@@ -80,20 +80,30 @@ def create_events(payload: Union[EventIn, list[EventIn]], conn=Depends(get_conn)
     return {"saved": len(rows)}
 
 
+def _like_pattern(text: str) -> str:
+    """Make a contains-match LIKE pattern that is safe with %, _ and \\ in the text."""
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 @router.get("/events")
 def list_events(
     limit: int = Query(default=50, ge=1, le=500),
+    ip: str | None = Query(default=None, max_length=64),
     conn=Depends(get_conn),
 ):
-    """Return the newest events first."""
-    rows = conn.execute(
-        """
+    """Return the newest events first. Optional `ip` search matches part of the IP."""
+    sql = """
         SELECT id, ts, source, ip, method, path, status, message, raw, received_at
         FROM events
-        ORDER BY ts DESC, id DESC
-        LIMIT ?
-        """,
-        (limit,),
-    ).fetchall()
+    """
+    params: list = []
+    ip_search = (ip or "").strip()
+    if ip_search:
+        sql += " WHERE ip LIKE ? ESCAPE '\\'"
+        params.append(_like_pattern(ip_search))
+    sql += " ORDER BY ts DESC, id DESC LIMIT ?"
+    params.append(limit)
+    rows = conn.execute(sql, params).fetchall()
     events = [dict(r) for r in rows]
     return {"count": len(events), "events": events}

@@ -86,6 +86,36 @@ def test_ts_is_stored_in_utc(client):
     assert row["ts"] == "2026-12-29T10:15:02Z"
 
 
+def test_search_events_by_ip(client):
+    batch = [
+        event(ts="2026-12-29T10:15:00Z", ip="203.0.113.7", message="a"),
+        event(ts="2026-12-29T10:15:05Z", ip="203.0.113.99", message="b"),
+        event(ts="2026-12-29T10:15:09Z", ip="198.51.100.9", message="c"),
+        event(ts="2026-12-29T10:15:12Z", ip=None, message="d"),
+    ]
+    r = client.post("/events", json=batch, headers={"X-API-Key": KEY})
+    assert r.json() == {"saved": 4}
+
+    # Part of an IP matches all events with that part.
+    body = client.get("/events?ip=203.0.113").json()
+    assert [e["message"] for e in body["events"]] == ["b", "a"]
+
+    # A full IP matches only that IP.
+    body = client.get("/events?ip=198.51.100.9").json()
+    assert [e["message"] for e in body["events"]] == ["c"]
+
+    # Unknown IP gives an empty list, and limit still works with a search.
+    assert client.get("/events?ip=192.0.2.1").json() == {"count": 0, "events": []}
+    body = client.get("/events?ip=203.0.113&limit=1").json()
+    assert body["count"] == 1 and body["events"][0]["message"] == "b"
+
+    # A blank search is the same as no search.
+    assert client.get("/events?ip=").json()["count"] == 4
+
+    # Wildcard characters are plain text, not patterns.
+    assert client.get("/events?ip=%").json() == {"count": 0, "events": []}
+
+
 def test_bad_event_is_422(client):
     bad = event(status=999)
     r = client.post("/events", json=bad, headers={"X-API-Key": KEY})

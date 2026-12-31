@@ -1,5 +1,7 @@
 """Alert routes: list open alerts (Task 5), mark one as read (Task 7)."""
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from .db import get_conn
@@ -12,19 +14,18 @@ ALERT_COLUMNS = "id, rule, severity, ip, first_seen, last_seen, count, summary, 
 @router.get("/alerts")
 def list_alerts(
     limit: int = Query(default=50, ge=1, le=500),
+    severity: Literal["high", "medium", "low"] | None = Query(default=None),
     conn=Depends(get_conn),
 ):
-    """Return open alerts, newest activity first."""
-    rows = conn.execute(
-        f"""
-        SELECT {ALERT_COLUMNS}
-        FROM alerts
-        WHERE status = 'open'
-        ORDER BY last_seen DESC, id DESC
-        LIMIT ?
-        """,
-        (limit,),
-    ).fetchall()
+    """Return open alerts, newest activity first. Optional severity filter."""
+    sql = f"SELECT {ALERT_COLUMNS} FROM alerts WHERE status = 'open'"
+    params: list = []
+    if severity is not None:
+        sql += " AND severity = ?"
+        params.append(severity)
+    sql += " ORDER BY last_seen DESC, id DESC LIMIT ?"
+    params.append(limit)
+    rows = conn.execute(sql, params).fetchall()
     alerts = [dict(r) for r in rows]
     return {"count": len(alerts), "alerts": alerts}
 

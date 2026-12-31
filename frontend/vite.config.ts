@@ -10,6 +10,7 @@ export default defineConfig({
     proxy: {
       "/events": "http://localhost:8000",
       "/alerts": "http://localhost:8000",
+      "/stats": "http://localhost:8000",
       "/health": "http://localhost:8000",
     },
   },

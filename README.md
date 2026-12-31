@@ -41,6 +41,7 @@ loglens/
 - [x] Task 5: alerts list and live page
 - [x] Task 6: `server_errors` and `scanner` rules
 - [x] Task 7: `POST /alerts/{id}/ack` and the "Mark as read" button
+- [x] Task 8: severity filter, IP search and events-per-minute chart
 
 ## Run the backend
 
@@ -92,10 +93,18 @@ open alert, the new lines add to its `count` and update `last_seen`; no second
 alert is made.
 
 `GET /events?limit=50` returns the newest events first:
-`{"count":1,"events":[...]}`. `limit` must be 1 to 500.
+`{"count":1,"events":[...]}`. `limit` must be 1 to 500. Add `ip=203.0.113`
+to get only events whose IP contains that text.
 
 `GET /alerts?limit=50` returns the open alerts, newest activity first:
 `{"count":1,"alerts":[...]}`. Alerts with status `ack` are not in the list.
+Add `severity=high`, `medium` or `low` to get only alerts with that severity.
+
+`GET /stats/events-per-minute?minutes=30` counts events per UTC minute. It
+returns the newest `minutes` minutes that have data, oldest first, for the
+chart on the live page:
+`{"count":2,"events":15,"buckets":[{"minute":"2026-12-29T10:15","count":3}, ...]}`.
+`minutes` must be 1 to 120.
 
 `POST /alerts/{id}/ack` marks one alert as read: its status changes from
 `open` to `ack`, and it leaves the open list. The reply is the alert. You can
@@ -155,6 +164,11 @@ events. It calls `GET /events` and `GET /alerts` every 3 s. In dev, Vite sends
 `/events` and `/alerts` to the backend on port 8000. Each alert has a
 "Mark as read" button. It calls `POST /alerts/{id}/ack`, and the alert leaves
 the open list.
+
+The alerts panel has a severity filter (All, High, Medium, Low). The events
+panel has an IP search box. A small bar chart at the top shows events per
+minute for the newest 30 minutes with data. Hover over a bar to see the exact
+count.
 
 ![Live page](docs/screenshots/live.png)
 
