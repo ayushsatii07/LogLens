@@ -7,6 +7,7 @@
 #   Web: https://loglens-web-7vkb.onrender.com
 # If Render gives the services other names, change the two URLs below to match:
 # LOGLENS_CORS_ORIGINS on the backend, VITE_API_BASE on the frontend.
+# Demo data: LOGLENS_API_KEY=... python3 agent/replay.py --api-url <API URL>
 
 services:
   - type: web
